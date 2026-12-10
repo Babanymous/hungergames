@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Operation Pyramid – Group 3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cinematic, nothing on screen but the arena
+   IDEA: the Gamemakers' live 3D model of the arena
+   PICTURE: full-screen 3D arena with animated tributes, camera flies per step
+   COLOUR and TYPE: forest greens, ember orange accent; Source Sans 3
+   LAYOUT: edge-to-edge scene, one floating step bar at the bottom */
+html,body{margin:0;height:100%;background:#0b1410;overflow:hidden;font-family:"Source Sans 3",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+.fig{position:fixed;inset:0;touch-action:none;user-select:none;background:#0d1626}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.fig canvas:active{cursor:grabbing}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:#cfe0d4;font-size:18px;text-align:center;padding:20px}
+#labels{position:absolute;inset:0;pointer-events:none}
+.tl{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;font:700 13px "Source Sans 3",sans-serif;color:#fff;background:#0d1a12b3;padding:1px 8px;border-radius:6px}
+.deaf{position:absolute;inset:0 50% 0 0;backdrop-filter:blur(7px) brightness(.5);-webkit-backdrop-filter:blur(7px) brightness(.5);opacity:0;pointer-events:none;transition:opacity .4s}
+.deaf.on{opacity:1}
+.ctl{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;padding:8px;border-radius:16px;background:#0d1a12d9;border:1px solid #ffffff26;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);width:max-content;max-width:calc(100% - 24px)}
+.ctl button{font:600 16px "Source Sans 3",system-ui,sans-serif;min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff30;background:#ffffff14;color:#eef5ef;cursor:pointer}
+.ctl button.cur{background:#e8622c;border-color:#e8622c}
+.ctl button:disabled{opacity:.35;cursor:default}
+.ctl button:focus-visible{outline:3px solid #ffd28a;outline-offset:2px}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.dots button{padding:0}
+@media(max-width:560px){.ctl{gap:6px;padding:6px}.ctl button{padding:0 10px}.dots{gap:4px}}
+</style>
+</head>
+<body>
+<div class="fig" id="fig"><div class="load" id="load">Building the arena…</div><div id="labels"></div><div class="deaf" id="deaf"></div></div>
+<nav class="ctl" aria-label="Steps">
+  <button id="prev" aria-label="Previous step">← Back</button>
+  <div class="dots" id="dots"></div>
+  <button id="next" aria-label="Next step">Next →</button>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S=[
+{ch:"Chapter 15",t:"Waking up with an ally",time:"Morning",bal:15,
+balt:"The Careers hold the lake, the plain and all the supplies. Katniss is injured and alone, until now.",
+cap:"After the tracker jacker venom wears off, Katniss wakes up in the woods by the stream. Rue has looked after her and treated her stings with chewed leaves. Far away on the plain, the Careers are camped next to the supplies they took from the Cornucopia.",
+ev:["Katniss wakes up weak and confused after days of hallucinations","Rue has treated her stings with leaves","They agree to become allies"],
+k:"Someone has been looking after me while I was out. Small hands, crushed leaves on the stings, nobody asking for anything in return. Rue reminds me so much of Prim that it hurts. In here, trusting anyone is a weakness. So why does trusting her feel like the first sensible thing I've done since the gong?",
+c:"Lover Boy's gone, bleeding somewhere in the woods, and the girl on fire is out there covered in stings. Doesn't matter. We have the lake, the food and the weapons. All we have to do is wait for the rest of them to starve.",
+on:{},K:[155,520],R:[185,520],C:[600,470],D:[680,450],F:null,cam:{t:[170,515],th:-.7,ph:.95,r:42},
+fp:"Focus point 1, Humanizing the arena: Rue's care is the first real act of kindness inside the Games. The Rue–Prim parallel changes Katniss's tone from cold survival to protectiveness.",
+term:"Useful terms: characterization, parallel/foil (Rue and Prim), shift in tone.",
+qh:"Look for the moment Katniss notices the healing leaves, and for the line where she compares Rue to Prim.",
+n:"Start in Map view to show the two halves of the arena: the woods (hunger, danger) and the plain (plenty, safety). Then switch to 3D. That inequality is what the whole plan attacks."},
+{ch:"Chapter 15",t:"Fireside talk: District 11 and District 12",time:"Night",bal:20,
+balt:"Nothing has changed on the map yet, but the alliance gives Katniss knowledge, company and a reason to fight.",
+cap:"The allies share food (Katniss's groosling, Rue's roots and berries) and talk about home: the orchards, the public whippings, the hunger and the mockingjays that carry the workers' signal at the end of the day.",
+ev:["Katniss and Rue cook and share a meal by a small fire","Rue describes life in District 11: harvest work, strict punishments, little food","The mockingjay song and Katniss's pin connect the two girls"],
+k:"Rue has never had a whole leg of meat to herself. In District 11 they grow the food and still go hungry, and they are punished for eating what they harvest. I thought District 12 was the bottom of Panem. The Capitol doesn't need just one poor district. It needs all of them poor.",
+c:"Twelve and Eleven, the weakest districts. They'll be up a tree somewhere, chewing bark. People like that don't win the Games. They just make the bloodbath last longer.",
+on:{campfire:1},K:[155,520],R:[185,520],C:[600,470],D:[680,450],F:null,cam:{t:[170,515],th:.5,ph:1.05,r:30},face:{K:[175,505],R:[175,505]},
+fp:"Focus point 2, Social critique: Rue's stories reveal the Capitol's systematic oppression across Panem. Cato's contempt (our invention) mirrors how the Capitol looks at the outer districts.",
+term:"Useful terms: social criticism, dystopia, contrast (District 11 vs. District 12), symbolism (mockingjay).",
+qh:"Choose one detail from Rue's description of District 11, for example the punishments or the rules about the crops.",
+n:"The scene turns to night: point out the small campfire as the only safe light in the arena. Ask the class why Collins puts a political conversation in the middle of an action story."},
+{ch:"Chapter 15",t:"The plan: starve the strong",time:"Morning",bal:35,
+balt:"The balance starts to tip: Katniss sees the Careers' real weakness, their dependence on the supplies.",
+cap:"Katniss realises the Careers depend on the supplies: they were trained to fight, not to find food. The plan: Rue lights decoy fires to draw the Careers away while Katniss goes after the pyramid. They will meet at the place where they ate their first meal, and Rue's mockingjay whistle is the signal.",
+ev:["Green line: Rue's route to the three decoy fires","Gold line: Katniss's route to the edge of the Careers' camp","Meeting point: where they shared their first meal"],
+k:"The Careers grew up well fed. Take away the pyramid and they will be hungry for the first time in their lives, and hunger is my ground. Rue takes the fires, I take the supplies. Three fires, one meeting point, one whistle. It's simple, and simple plans are the ones that work.",
+c:"They'll come to us eventually. They always do. And nobody is stupid enough to go near the pyramid. The boy from Three made sure of that.",
+on:{planR:1,planK:1},K:[245,400],R:[275,400],C:[600,470],D:[680,450],F:null,cam:{t:[330,330],th:-.25,ph:.8,r:115},
+fp:"Focus point 3, Subverting the rules: the Games are designed to make tributes kill each other. Katniss attacks the Careers' resources instead, using hunting logic rather than the Capitol's script. Focus point 4, Foreshadowing: splitting up means Rue will be alone.",
+term:"Useful terms: turning point, subversion, foreshadowing, power dynamics.",
+qh:"Find where Katniss explains why the Careers can't survive without their supplies.",
+n:"Switch to Katniss view, then Cato view. In Katniss view the minefield is not there yet because she doesn't know about it. In Cato view it was there from the start: dramatic irony you can see on the map."},
+{ch:"Chapter 16",t:"The first smoke",time:"Midday",bal:45,
+balt:"For the first time, the outsiders decide where the Careers go.",
+cap:"Rue lights the first fire. The Careers see the smoke and leave camp to hunt, leaving only the boy from District 3 to guard the pyramid. Katniss reaches the edge of the woods next to the plain.",
+ev:["Smoke rises from Fire 1","The Careers leave camp heading north-west","Only the boy from District 3 stays behind"],
+k:"Smoke above the trees, right where it should be. The Careers leave in a hurry, weapons out, laughing. Only the boy from Three stays behind. Something is wrong. Why would they leave their whole food supply with the weakest of them?",
+c:"Smoke! Somebody's cold and stupid. Let's go, all of us. Three stays here. Nobody gets through his little surprise anyway.",
+on:{smoke1:1,fire1:1,careersRoute:1},K:[470,560],R:[380,110],C:[470,260],D:[680,450],F:null,cam:{t:[480,330],th:.25,ph:.82,r:120},face:{K:[700,420]},
+fp:"Focus point 4, Foreshadowing and tension: the Careers' confidence in leaving one guard is a warning sign. Collins slows the narration down to build suspense.",
+term:"Useful terms: suspense, pacing, dramatic irony.",
+qh:"Look for Katniss's suspicion about why the Careers trust a single guard.",
+n:"The red line is the Careers doing exactly what the decoy wants. Mention that Rue is now alone far from Katniss, an early hint for Group 4."},
+{ch:"Chapter 16",t:"Foxface reveals the minefield",time:"Afternoon",bal:55,
+balt:"Katniss now knows the Careers' secret. Knowledge is her weapon.",
+cap:"Foxface sprints out of the woods and dances across the ground in a strange pattern, takes a few things and disappears. Katniss understands: the ground around the pyramid is mined. The boy from District 3 dug up the mines from the launch plates and made them work again.",
+ev:["Foxface follows an exact zig-zag path to the pyramid and back","Katniss decodes the path: the ground is mined","Walking in is impossible, so she needs another way"],
+k:"Foxface doesn't run, she hops: a strange, precise path. She's following a pattern. The ground is mined. They dug up the mines from the launch plates and buried them around the food. I can't walk in. So I won't walk in.",
+c:"(Cato is away in the woods following the smoke. He sees none of this, and that is exactly the point.)",
+on:{smoke1:1,fire1:1,smoke2:1,fire2:1,foxRoute:1},K:[470,560],R:[220,190],C:[400,140],D:[650,455],F:[730,470],cam:{t:[690,450],th:.55,ph:.85,r:52},face:{K:[700,420]},
+fp:"Focus point 4: the hidden mines make the stakes deadly. Focus point 3: the Careers have turned the Capitol's own weapons into private property. Katniss reads the arena like a code, as she did with Haymitch's silence in Chapter 12.",
+term:"Useful terms: observation, narrative perspective, minor character (Foxface as a foil to the Careers: cunning instead of strength).",
+qh:"Find the passage in which Katniss works out what Foxface's movements mean.",
+n:"Switch to Cato view: Foxface and Katniss vanish from the map. He literally cannot see the moment he loses."},
+{ch:"Chapter 16",t:"Three arrows",time:"Afternoon",bal:65,
+balt:"One girl with a bow against a whole alliance's food supply.",
+cap:"Katniss aims at the sack of apples on top of the pyramid. It takes three arrows to rip the sack open, so that the apples tumble onto the mined ground.",
+ev:["Arrow 1 tears the sack, but it holds","Arrow 2 is still not enough","Arrow 3 rips it open, and the apples fall"],
+k:"Breathe. The sack hangs at the top, heavy with apples. First arrow: it tears, but holds. Second arrow: still not enough. Every second the Careers could come back. Third arrow, and the sack tears wide open. I watch the apples begin to fall.",
+c:"Where's the girl? Nothing at the fire, nothing in the trees. Something's wrong.",
+on:{smoke1:1,fire1:1,smoke2:1,fire2:1,arrows:1,apples:1},K:[470,560],R:[220,190],C:[420,180],D:[640,462],F:null,cam:{t:[585,490],th:-1.02,ph:1.12,r:62},face:{K:[700,420]},
+fp:"Focus point 3, Subverting the rules: Katniss uses the bow she took from Glimmer not to kill a tribute but to destroy a system of supply. Her calm, patient narration contrasts with the speed of the explosion that follows.",
+term:"Useful terms: pacing (slow-motion effect), tension, symbolism of the bow.",
+qh:"Pick a line that shows Katniss's concentration while she shoots.",
+n:"Slow down here. One group member counts the three arrows out loud before the next click. The camera is placed behind Katniss so the class sees the shot from her position."},
+{ch:"Chapter 16",t:"The explosion",time:"Afternoon",bal:80,boom:1,
+balt:"The Careers' advantage is gone. But Katniss is wounded and half deaf.",
+cap:"The apples set off the mines. The blast throws Katniss backwards. She loses the hearing in her left ear, is dizzy and cannot run. Press the button to hear an approximation: full sound on the right, muffled on the left (headphones work best).",
+ev:["Chain reaction: the mines destroy the whole pyramid","Katniss is thrown back; her left ear stops working","She can't run, so she has to hide and wait"],
+k:"Then the world tears apart. I'm thrown back and the ground hits me. There's blood from my ear, and on the left side there is nothing at all, just a dull ringing. Half of my hearing, half of my hunting, gone in a second. Get up. You can't. Then hide.",
+c:"That sound came from the camp. No. No, no, no. RUN!",
+on:{smoke1:1,fire1:1,smoke2:1,fire2:1,crater:1},K:[455,575],R:[220,190],C:[440,230],D:[610,485],F:null,cam:{t:[650,430],th:-.75,ph:.95,r:78},
+fp:"Focus point 5, Sensory loss and vulnerability: the victory immediately turns into weakness. Losing the hearing in one ear takes away a key hunting sense and turns triumph into a fragile, dangerous situation.",
+term:"Useful terms: atmosphere, sensory imagery, climax, irony of victory.",
+qh:"Quote Katniss's description of what she can and cannot hear after the explosion.",
+n:"Press the sound button, then pause for two seconds of silence. Explain that the blurred left half of the map stands for her new blind spot."},
+{ch:"Chapter 16",t:"Cato's realisation",time:"Evening",bal:70,
+balt:"The power has shifted, but a Career without control is even more dangerous.",
+cap:"The Careers race back and find a crater where their supplies were. Cato explodes with rage and kills the boy from District 3. Katniss lies still and watches. The cannon fires, and a Capitol hovercraft comes to collect the body. Katniss slips back into the woods towards the meeting point.",
+ev:["The Careers run back to the destroyed camp","Cato's rage turns against his own ally, the boy from District 3","A hovercraft removes the body: the Capitol cleans up its show","Katniss escapes towards the meeting point as darkness falls"],
+k:"Cato screams, tears through the wreckage, then turns on the boy from Three. I watch, unable to move, and I understand what I've done: I haven't killed anyone, but I've made the strongest tribute in the arena desperate and furious. And he will be looking for whoever did this.",
+c:"Everything is gone. All of it! The food, the plan, the win that was ours. Someone in those woods made fools of us, and the whole Capitol is watching. Somebody pays for this. Now.",
+on:{crater:1,returnRoute:1,kRetreat:1},K:[420,540],R:null,C:[685,408],D:null,F:null,cam:{t:[560,430],th:.6,ph:.98,r:70},face:{K:[700,420],C:[700,420]},
+fp:"Focus points 3 and 5: the power dynamics have reversed. The hunted outsiders have broken the Careers' advantage, but Cato's violence shows how dangerous a Career becomes without control. Katniss is now the strategist, and she is also more vulnerable than ever.",
+term:"Useful terms: reversal, characterization of Cato (through action), cliffhanger.",
+qh:"Find Katniss's reaction to Cato's rage and how she judges what it means for her.",
+n:"End by switching between both views and ask the class who really 'won' this round. Then hand over to Group 4: Rue, left on her own, is in danger in Chapter 17."}
+];
+const PLACES=[
+{n:"Cornucopia",p:[570,250],y:15,txt:"The golden horn at the centre of the plain, where the bloodbath took place in Chapter 11. The Careers moved most of its contents to their pyramid."},
+{n:"Launch plates",p:[640,215],y:3,txt:"The circle of metal plates on which the tributes rose into the arena. Mines were buried around them to stop anyone stepping off too early. The boy from District 3 dug them up and reactivated them around the Careers' supplies."},
+{n:"Supply pyramid",p:[700,420],y:15,txt:"Crates, sacks and weapons the Careers collected, stacked near the lake. Guarded by the boy from District 3 and a ring of mines from the launch plates. The sack of apples sits on top."},
+{n:"Careers' camp",p:[600,470],y:6,txt:"Where the Careers sleep and eat. The open plain gives them clear sight lines, and the lake gives them water: everything the outsiders lack."},
+{n:"Lake",p:[810,320],y:2,txt:"Fresh water on the Careers' side of the arena. Compare it with Katniss's desperate search for water in Chapter 12."},
+{n:"Rue's hideout",p:[170,520],y:7,txt:"In the trees by the stream, where Katniss wakes up after the venom and where the alliance begins (Chapter 15)."},
+{n:"Meeting point",p:[262,405],y:6,who:"k",txt:"The place where Katniss and Rue ate their first meal together, agreed as the meeting point after the mission."},
+{n:"Katniss's cover",p:[470,560],y:7,who:"k",txt:"The edge of the woods where Katniss watches the camp, decodes the minefield and shoots."},
+{n:"Fire 1",p:[380,110],y:6,txt:"First decoy fire, lit by Rue. Its smoke pulls the Careers away from their camp."},
+{n:"Fire 2",p:[220,190],y:6,txt:"Second decoy fire, further away, to keep the Careers busy."},
+{n:"Fire 3",p:[90,320],y:6,txt:"The third planned fire. Keep an eye on it: it matters in Chapter 17."},
+{n:"Stream",p:[150,600],y:2,txt:"Running water deep in the woods, the outsiders' water source, far from the Careers."}
+];
+const W=(p)=>[(p[0]-500)/5,(p[1]-320)/5];
+const ROUTES={
+planR:{c:0x8fe39b,r:.45,p:[[275,400],[330,260],[380,110],[300,150],[220,190],[150,250],[90,320]],who:"k"},
+planK:{c:0xffd28a,r:.45,p:[[245,400],[330,500],[470,560]],who:"k"},
+careersRoute:{c:0xef4b4b,r:.6,p:[[600,470],[520,330],[460,230],[395,135]]},
+foxRoute:{c:0xf0a35e,r:.4,p:[[880,610],[800,540],[770,515],[790,490],[745,480],[760,455],[715,448],[705,432]],who:"k"},
+returnRoute:{c:0xef4b4b,r:.6,p:[[395,150],[470,280],[580,370],[680,405]]},
+kRetreat:{c:0xffd28a,r:.45,p:[[450,575],[380,540],[320,480],[262,412]],who:"k"}
+};
+const TIMES={Morning:{sky:0xa9c9d8,sun:0xffe0b0,si:1.1,hi:.55,d:[-1,.7,.5]},Night:{sky:0x0b1424,sun:0x8aa0d0,si:.16,hi:.16,d:[.3,1,.2]},Midday:{sky:0x9cc7e0,sun:0xfff4dc,si:1.3,hi:.65,d:[.3,1,.35]},Afternoon:{sky:0xb4c9cf,sun:0xffe2b8,si:1.15,hi:.55,d:[.9,.65,.2]},Evening:{sky:0xb8735a,sun:0xff9a5a,si:.75,hi:.35,d:[1,.3,-.3]}};
+
+let i=0,v="split",mapMode=false,G=null;
+$("dots").innerHTML=S.map((s,n)=>`<button data-i="${n}" aria-label="Step ${n+1}: ${s.t}">${n+1}</button>`).join("");
+function renderUI(){
+  document.querySelectorAll("#dots button").forEach((b,n)=>{b.classList.toggle("cur",n===i);b.setAttribute("aria-current",n===i?"step":"false")});
+  $("prev").disabled=i===0;$("next").disabled=i===S.length-1;
+}
+let actx;
+function boomSound(){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();
+  const ctx=actx,t=ctx.currentTime,sr=ctx.sampleRate,buf=ctx.createBuffer(1,sr*2.5,sr),d=buf.getChannelData(0);
+  for(let n=0;n<d.length;n++)d[n]=(Math.random()*2-1)*Math.exp(-n/(sr*.45));
+  const src=ctx.createBufferSource();src.buffer=buf;
+  const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;
+  const bo=ctx.createOscillator();bo.frequency.setValueAtTime(70,t);bo.frequency.exponentialRampToValueAtTime(28,t+1.2);
+  const bg=ctx.createGain();bg.gain.setValueAtTime(.9,t);bg.gain.exponentialRampToValueAtTime(.001,t+1.6);
+  const mix=ctx.createGain();mix.gain.value=.7;
+  src.connect(lp).connect(mix);bo.connect(bg).connect(mix);
+  const merge=ctx.createChannelMerger(2);
+  const lf=ctx.createBiquadFilter();lf.type="lowpass";lf.frequency.value=180;const lg=ctx.createGain();lg.gain.value=.12;
+  mix.connect(lf).connect(lg).connect(merge,0,0);mix.connect(merge,0,1);
+  const ring=ctx.createOscillator();ring.frequency.value=3900;const rg=ctx.createGain();
+  rg.gain.setValueAtTime(0,t);rg.gain.linearRampToValueAtTime(.04,t+.4);rg.gain.linearRampToValueAtTime(0,t+5);
+  ring.connect(rg).connect(merge,0,0);merge.connect(ctx.destination);
+  src.start(t);bo.start(t);bo.stop(t+1.7);ring.start(t);ring.stop(t+5.1);}catch(e){}
+  $("deaf").classList.add("on");setTimeout(()=>$("deaf").classList.remove("on"),5000);
+}
+function go(n){const old=i;i=Math.max(0,Math.min(S.length-1,n));renderUI();if(G)G.step(old!==i);if(old!==i&&S[i].boom)boomSound()}
+$("prev").onclick=()=>go(i-1);$("next").onclick=()=>go(i+1);
+$("dots").onclick=e=>{const b=e.target.closest("button");if(b)go(+b.dataset.i)};
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(i+1);else if(e.key==="ArrowLeft")go(i-1)});
+renderUI();
+
+function init(){
+  const T=THREE,fig=$("fig"),V=(x,y,z)=>new T.Vector3(x,y,z);
+  const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const plainE=(x,z)=>((x-24)/64)**2+((z-2)/46)**2;
+  const lakeE=(x,z)=>((x-62)/30)**2+(z/23)**2;
+  const sx=z=>-70.9+.33*z+4*Math.sin(z*.08);
+  function H(x,z){
+    let h=1.8+1.4*Math.sin(x*.07+1.3)*Math.cos(z*.09)+.9*Math.sin(x*.19+z*.13)+.45*Math.sin(x*.43-z*.31)+.25*Math.cos(x*.9+z*.7);
+    const ex=Math.max(0,Math.abs(x)-92)/18,ez=Math.max(0,Math.abs(z)-56)/14;h+=12*(ex*ex+ez*ez);
+    const p=sm(1.25,.8,plainE(x,z));h=h*(1-p)+p*(.4+.22*Math.sin(x*.12)*Math.cos(z*.1));
+    const l=sm(1.35,.75,lakeE(x,z));h=h*(1-l)-3*l;
+    const s=sm(4,1.2,Math.abs(x-sx(z)));h=h*(1-s)-1.6*s;
+    return h;}
+  const GY=(x,z)=>Math.max(H(x,z),-.45);
+  let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+  const R=new T.WebGLRenderer({antialias:true});
+  R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+  fig.prepend(R.domElement);
+  const scene=new T.Scene();scene.background=new T.Color(0xa9c9d8);scene.fog=new T.Fog(0xa9c9d8,190,430);
+  const cam=new T.PerspectiveCamera(42,16/9,.3,1000);
+  const hemi=new T.HemisphereLight(0xdfefff,0x2a3a20,.55);scene.add(hemi);
+  const sun=new T.DirectionalLight(0xffe0b0,1.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-130,right:130,top:100,bottom:-100,near:1,far:500});sun.shadow.bias=-.0008;sun.shadow.camera.updateProjectionMatrix();
+  scene.add(sun,sun.target);
+
+  const std=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.9,flatShading:true},o));
+  const smooth=(c,o={})=>std(c,Object.assign({flatShading:false,roughness:.75},o));
+  const mesh=(g,m,x=0,y=0,z=0,sh=true)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;return o};
+  const at=(obj,p,dy=0)=>{const [x,z]=W(p);obj.position.set(x,GY(x,z)+dy,z);scene.add(obj);return obj};
+
+  /* ---------- terrain & water ---------- */
+  const tg=new T.PlaneGeometry(250,180,250,180);tg.rotateX(-Math.PI/2);
+  const pos=tg.attributes.position,col=new Float32Array(pos.count*3);
+  const mix=(a,b,t)=>a.map((v,k)=>v+(b[k]-v)*t);
+  for(let n=0;n<pos.count;n++){
+    const x=pos.getX(n),z=pos.getZ(n),h=H(x,z);pos.setY(n,h);
+    const vr=.03*Math.sin(x*.31)*Math.cos(z*.27)+.015*Math.sin(x*1.7+z*1.3);
+    let c=[.12+.025*h+vr,.23+.02*h+vr,.12];
+    c=mix(c,[.45,.44,.40],sm(6,11,h));
+    c=mix(c,[.50+vr*2,.60+vr,.29],sm(1.12,.9,plainE(x,z)));
+    c=mix(c,[.62,.57,.42],sm(.5,-.3,h));
+    c=mix(c,[.18,.28,.26],sm(-.6,-1.4,h));
+    col.set(c,n*3);}
+  tg.setAttribute("color",new T.BufferAttribute(col,3));tg.computeVertexNormals();
+  const terrain=new T.Mesh(tg,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));terrain.receiveShadow=true;scene.add(terrain);
+  const waterM=new T.MeshStandardMaterial({color:0x2f7392,transparent:true,opacity:.82,roughness:.1,metalness:.25,flatShading:true});
+  const wg=new T.PlaneGeometry(250,180,100,72);wg.rotateX(-Math.PI/2);const wpos=wg.attributes.position;const water=new T.Mesh(wg,waterM);water.position.y=-.45;scene.add(water);
+
+  /* ---------- vegetation, rocks, reeds, grass ---------- */
+  const spots=[...PLACES.map(p=>W(p.p)),W([320,480]),W([380,540])];
+  const Mx=new T.Matrix4(),Q=new T.Quaternion(),SC=new T.Vector3(),PS=new T.Vector3(),CC=new T.Color(),UP=V(0,1,0);
+  const pineL=[[2.2,3.2,2.6],[1.7,2.8,4.4],[1.1,2.4,6.1]].map(([r,h,y])=>{const g=new T.ConeGeometry(r,h,8);g.translate(0,y,0);return g});
+  const trunkG=new T.CylinderGeometry(.22,.34,2.4,6);trunkG.translate(0,1.2,0);
+  const crownG=new T.IcosahedronGeometry(2.2,1);crownG.scale(1,.85,1);crownG.translate(0,4.2,0);
+  const NP=1900,NB=650;
+  const pm=pineL.map(g=>{const m=new T.InstancedMesh(g,std(0xffffff),NP);m.castShadow=true;return m});
+  const bm=new T.InstancedMesh(crownG,std(0xffffff),NB);bm.castShadow=true;
+  const tm=new T.InstancedMesh(trunkG,std(0x4a3524),NP+NB);tm.castShadow=true;
+  let np=0,nb=0,nt=0;const treeSpots=[];
+  for(let a=0;a<14000&&(np<NP||nb<NB);a++){
+    const x=rnd()*236-118,z=rnd()*166-83,h=H(x,z);
+    if(h<.35||plainE(x,z)<1.12||lakeE(x,z)<1.3||Math.abs(x-sx(z))<4.5)continue;
+    if(spots.some(([a2,b2])=>Math.hypot(x-a2,z-b2)<5))continue;
+    const broad=rnd()<.27&&h<5,s=.6+rnd()*.7;
+    Q.setFromAxisAngle(UP,rnd()*6);SC.set(s,s*(.85+rnd()*.45),s);PS.set(x,h-.15,z);Mx.compose(PS,Q,SC);
+    if(broad){if(nb>=NB)continue;bm.setMatrixAt(nb,Mx);CC.setRGB(.2+rnd()*.12,.36+rnd()*.14,.14+rnd()*.06);bm.setColorAt(nb,CC);nb++}
+    else{if(np>=NP)continue;const g=.24+rnd()*.12;pm.forEach((m,k)=>{m.setMatrixAt(np,Mx);CC.setRGB(.07+k*.02+rnd()*.03,g+k*.03,.11+rnd()*.04);m.setColorAt(np,CC)});np++}
+    tm.setMatrixAt(nt++,Mx);if(treeSpots.length<400)treeSpots.push([x,z,s]);}
+  pm.forEach(m=>{m.count=np;scene.add(m)});bm.count=nb;tm.count=nt;scene.add(bm,tm);
+
+  const rockM=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),std(0x7a7a72),260);rockM.castShadow=true;let nr=0;
+  for(let a=0;a<3000&&nr<260;a++){const x=rnd()*236-118,z=rnd()*166-83,h=H(x,z);if(h<.2||plainE(x,z)<.95||lakeE(x,z)<1.2)continue;if(rnd()>.12+sm(4,9,h))continue;
+    const s=.4+rnd()*1.4;Q.setFromEuler(new T.Euler(rnd()*3,rnd()*3,rnd()*3));SC.set(s,s*.6,s*(.7+rnd()*.5));PS.set(x,h,z);Mx.compose(PS,Q,SC);rockM.setMatrixAt(nr,Mx);
+    const gcol=.38+rnd()*.15;CC.setRGB(gcol,gcol,gcol*.92);rockM.setColorAt(nr++,CC)}
+  rockM.count=nr;scene.add(rockM);
+
+  const reedG=new T.CylinderGeometry(.04,.06,2.2,4);reedG.translate(0,1.1,0);
+  const reedM=new T.InstancedMesh(reedG,std(0x7c8a45),700);let nre=0;
+  for(let a=0;a<6000&&nre<700;a++){const x=30+rnd()*70,z=-35+rnd()*70,e=lakeE(x,z);if(e<1.0||e>1.32)continue;
+    Q.setFromEuler(new T.Euler((rnd()-.5)*.4,0,(rnd()-.5)*.4));const s=.6+rnd()*.8;SC.set(1,s,1);PS.set(x,GY(x,z)-.2,z);Mx.compose(PS,Q,SC);reedM.setMatrixAt(nre++,Mx)}
+  reedM.count=nre;scene.add(reedM);
+
+  const grassG=new T.ConeGeometry(.22,.9,4);grassG.translate(0,.4,0);
+  const grassM=new T.InstancedMesh(grassG,std(0xffffff),2600);let ng=0;
+  for(let a=0;a<9000&&ng<2600;a++){const x=rnd()*150-50,z=rnd()*110-55;if(plainE(x,z)>1.05||lakeE(x,z)<1.15)continue;
+    Q.setFromEuler(new T.Euler((rnd()-.5)*.5,rnd()*3,(rnd()-.5)*.5));const s=.6+rnd()*.9;SC.set(s,s,s);PS.set(x,GY(x,z),z);Mx.compose(PS,Q,SC);grassM.setMatrixAt(ng,Mx);
+    CC.setRGB(.45+rnd()*.15,.55+rnd()*.12,.22);grassM.setColorAt(ng++,CC)}
+  grassM.count=ng;scene.add(grassM);
+  const bushG=new T.IcosahedronGeometry(1,0);bushG.scale(1,.6,1);bushG.translate(0,.3,0);
+  const bushM=new T.InstancedMesh(bushG,std(0xffffff),1500);bushM.castShadow=true;let nbu=0;
+  for(let a=0;a<9000&&nbu<1500;a++){const x=rnd()*236-118,z=rnd()*166-83,h=H(x,z);if(h<.4||plainE(x,z)<1.15||lakeE(x,z)<1.3||Math.abs(x-sx(z))<3.5)continue;
+    if(spots.some(([a2,b2])=>Math.hypot(x-a2,z-b2)<3))continue;const s=.5+rnd()*.8;Q.setFromAxisAngle(UP,rnd()*6);SC.set(s*(1+rnd()*.5),s,s);PS.set(x,h-.1,z);Mx.compose(PS,Q,SC);bushM.setMatrixAt(nbu,Mx);
+    CC.setRGB(.12+rnd()*.1,.3+rnd()*.15,.1+rnd()*.06);bushM.setColorAt(nbu++,CC)}
+  bushM.count=nbu;scene.add(bushM);
+
+  /* ---------- sky: stars & clouds ---------- */
+  const sg=new T.BufferGeometry(),sp=[];for(let k=0;k<1400;k++){const th=rnd()*6.283,ph=Math.acos(rnd()*.95);sp.push(420*Math.sin(ph)*Math.cos(th),420*Math.cos(ph),420*Math.sin(ph)*Math.sin(th))}
+  sg.setAttribute("position",new T.Float32BufferAttribute(sp,3));
+  const starM=new T.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});
+  const stars=new T.Points(sg,starM);scene.add(stars);
+  const clouds=new T.Group(),cloudM=new T.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.85,fog:false});
+  for(let c=0;c<9;c++){const g=new T.Group();for(let k=0;k<6;k++){const m=new T.Mesh(new T.IcosahedronGeometry(1,1),cloudM);m.scale.set(7+rnd()*6,3+rnd()*2,6+rnd()*4);m.position.set(k*6-15+rnd()*4,rnd()*3,rnd()*8-4);g.add(m)}
+    g.position.set(rnd()*300-150,55+rnd()*25,rnd()*220-110);clouds.add(g)}
+  scene.add(clouds);
+
+  /* ---------- Cornucopia, launch plates, dug-up mines ---------- */
+  const gold=new T.MeshStandardMaterial({color:0xd8b04a,metalness:.9,roughness:.28,side:T.DoubleSide});
+  const goldD=new T.MeshStandardMaterial({color:0xa9802a,metalness:.9,roughness:.35});
+  const corn=new T.Group();
+  const hp=new T.CatmullRomCurve3([V(0,0,0),V(-6,0,0),V(-11,.8,0),V(-14.5,3,0),V(-16,6.5,0),V(-14.5,8.8,0),V(-12.5,9.2,0)]);
+  const NS=30;for(let k=0;k<NS;k++){const a=hp.getPointAt(k/NS),b=hp.getPointAt((k+1)/NS),r0=4.3*(1-k/NS)**1.25+.12,r1=4.3*(1-(k+1)/NS)**1.25+.12;
+    const seg=mesh(new T.CylinderGeometry(r1,r0,a.distanceTo(b)*1.06,32,1,true),gold);seg.position.copy(a).lerp(b,.5);seg.quaternion.setFromUnitVectors(UP,b.clone().sub(a).normalize());corn.add(seg);
+    if(k%5===0){const rg=mesh(new T.TorusGeometry(r0+.06,.12,6,32),goldD);rg.position.copy(a);rg.quaternion.setFromUnitVectors(V(0,0,1),b.clone().sub(a).normalize());corn.add(rg)}}
+  const lip=mesh(new T.TorusGeometry(4.4,.25,8,40),goldD);lip.rotation.y=Math.PI/2;corn.add(lip);
+  corn.scale.setScalar(.8);
+  const [cnx,cnz]=W([570,250]);corn.position.set(cnx,GY(cnx,cnz)+3.4,cnz);corn.rotation.y=-.25;scene.add(corn);
+  const crateG=new T.BoxGeometry(2,2,2),crateM=[std(0x8a6a3c),std(0x75582f),std(0x4d5a3a),std(0x6b6f74)];
+  const packM=[smooth(0xd9772b),smooth(0x3f5a3a),smooth(0x222326)];
+  function backpack(c){const g=new T.Group();g.add(mesh(new T.BoxGeometry(1,1.3,.6),packM[c]));const p=mesh(new T.BoxGeometry(.8,.6,.25),packM[c]);p.position.set(0,-.2,.4);g.add(p);
+    const st=mesh(new T.TorusGeometry(.35,.06,4,10,Math.PI),std(0x2a2a2a));st.position.set(0,.65,0);g.add(st);return g}
+  [[4,.6,2,0],[5.5,.6,-1.5,1],[3,.6,-3,2]].forEach(([x,y,z,c])=>{const b=backpack(c);b.position.set(cnx+x,GY(cnx,cnz)+y+.05,cnz+z);b.rotation.y=rnd()*3;scene.add(b)});
+  const lc=mesh(crateG,crateM[0]);lc.scale.setScalar(.6);lc.position.set(cnx+2.5,GY(cnx,cnz)+.6,cnz+.5);scene.add(lc);
+  const plateM=new T.MeshStandardMaterial({color:0x9aa3ad,metalness:.85,roughness:.3}),holeM=std(0x2a1f16),dirtM=std(0x5c4630);
+  for(let k=0;k<24;k++){const a=k/24*6.283,x=cnx+Math.cos(a)*13,z=cnz+Math.sin(a)*13,y=GY(x,z);if(y<.05)continue;
+    scene.add(mesh(new T.CylinderGeometry(1.1,1.1,.28,20),plateM,x,y+.12,z,false));
+    const hx=cnx+Math.cos(a)*15.5,hz=cnz+Math.sin(a)*15.5;const hole=mesh(new T.CircleGeometry(.55,12).rotateX(-Math.PI/2),holeM,hx,GY(hx,hz)+.06,hz,false);scene.add(hole);
+    const md=mesh(new T.SphereGeometry(.6,8,6),dirtM,hx+Math.cos(a+1)*.9,GY(hx,hz),hz+Math.sin(a+1)*.9);md.scale.y=.4;scene.add(md)}
+
+  /* ---------- Careers' camp ---------- */
+  const camp=new T.Group();
+  [[-4,-3,0xb9b2a2,0],[3.5,-3.5,0x9e9787,.5],[-2,3.5,0x8f6f4f,1],[5,2.5,0xb9b2a2,-.4]].forEach(([x,z,c,r])=>{
+    const t=mesh(new T.ConeGeometry(2.3,3.2,4),std(c),x,1.6,z);t.rotation.y=Math.PI/4+r;t.scale.z=1.4;camp.add(t);
+    const d=mesh(new T.PlaneGeometry(1,1.6),std(0x2a2a24,{side:T.DoubleSide}),x+Math.sin(r)*1.9,.8,z+Math.cos(r)*1.9,false);d.rotation.y=r;camp.add(d)});
+  [[0,0,.3],[1.6,.8,1.4],[-1.4,1,2.2]].forEach(([x,z,r],n)=>{const b=mesh(new T.CylinderGeometry(.45,.45,2.2,10),smooth([0x4a6a8a,0x8a3a3a,0x4a6a4a][n]),x,.3,z+.2);b.rotation.set(Math.PI/2,0,0);b.rotation.z=r;b.scale.set(1,1,.6);camp.add(b)});
+  const pit=new T.Group();for(let k=0;k<8;k++){const a=k/8*6.283;pit.add(mesh(new T.DodecahedronGeometry(.32,0),std(0x666660),Math.cos(a)*1,.15,Math.sin(a)*1))}
+  for(let k=0;k<3;k++){const l=mesh(new T.CylinderGeometry(.12,.12,1.6,6),std(0x3a2a1a),0,.2,0);l.rotation.set(Math.PI/2,k*1.05,0);pit.add(l)}
+  pit.position.set(1,0,-.5);camp.add(pit);
+  const rack=new T.Group();[-1.2,1.2].forEach(x=>rack.add(mesh(new T.CylinderGeometry(.1,.1,2.4,6),std(0x5a3e24),x,1.2,0)));
+  const bar=mesh(new T.CylinderGeometry(.08,.08,2.6,6),std(0x5a3e24),0,2.2,0);bar.rotation.z=Math.PI/2;rack.add(bar);
+  for(let k=0;k<4;k++){const s=mesh(new T.CylinderGeometry(.05,.05,3.4,5),std(0x7a5a34),-.9+k*.6,1.6,.35);s.rotation.x=-.25;rack.add(s);const tp=mesh(new T.ConeGeometry(.12,.45,6),smooth(0xc9ced6,{metalness:.8}),-.9+k*.6,3.3,-.08);tp.rotation.x=-.25;rack.add(tp)}
+  rack.position.set(-6,0,1);rack.rotation.y=.6;camp.add(rack);
+  for(let k=0;k<3;k++)camp.add(mesh(new T.CylinderGeometry(.35,.4,.9,10),smooth(0x3a7aa8,{transparent:true,opacity:.85}),6.5+k*.8,.45,-1));
+  at(camp,[600,470]);
+
+  /* ---------- supply pyramid, mines, crater ---------- */
+  const [px,pz]=W([700,420]),py=GY(px,pz);
+  const pyr=new T.Group();pyr.position.set(px,py,pz);scene.add(pyr);
+  for(let L=0;L<4;L++){const nn=4-L;for(let a=0;a<nn;a++)for(let b=0;b<nn;b++){const m=mesh(crateG,crateM[(a*3+b+L)%4],(a-(nn-1)/2)*2.05,1+L*2,(b-(nn-1)/2)*2.05);m.rotation.y=(a+b)%2?.06:-.04;pyr.add(m)}}
+  const slat=std(0x5c4422);for(let k=0;k<12;k++){const s=mesh(new T.BoxGeometry(2.08,.12,.12),slat,(k%4-1.5)*2.05,1+(k%3)*.7-.3,4.12,false);pyr.add(s)}
+  const barrelG=new T.CylinderGeometry(.75,.75,1.8,14);[[-5,-3],[5,-3],[-5,3.2],[5.2,3]].forEach(([x,z])=>{pyr.add(mesh(barrelG,smooth(0x6a4a2a),x,.9,z));
+    [.35,1.45].forEach(y=>pyr.add(mesh(new T.TorusGeometry(.77,.06,4,18).rotateX(Math.PI/2),smooth(0x333333,{metalness:.7}),x,y,z,false)))});
+  [[-3,5.6,0],[1,5.4,1],[3.5,5.5,2],[-5.4,0,1]].forEach(([x,z,c])=>{const b=backpack(c);b.position.set(x,.65,z);b.rotation.set(-.15,rnd()*3,0);pyr.add(b)});
+  [[4.6,-5],[-2,-5.3],[0,-5.6]].forEach(([x,z])=>{const s=mesh(new T.SphereGeometry(.9,10,8),smooth(0xb5a079),x,.6,z);s.scale.set(1,.75,1.2);pyr.add(s)});
+  for(let k=0;k<5;k++){const s=mesh(new T.CylinderGeometry(.06,.06,5,5),std(0x7a5a34),-4.3+k*.3,2.3,-4.3);s.rotation.set(.35,0,-.1+k*.05);pyr.add(s);
+    const tp=mesh(new T.ConeGeometry(.14,.5,6),smooth(0xc9ced6,{metalness:.8}),-4.3+k*.3+.25,4.7,-3.45);tp.rotation.set(.35,0,-.1+k*.05);pyr.add(tp)}
+  const sack=new T.Group();sack.position.y=9.4;pyr.add(sack);
+  const sk=mesh(new T.SphereGeometry(1.25,16,12),smooth(0x9a7a52));sk.scale.y=1.3;sack.add(sk);
+  const net=new T.Mesh(new T.SphereGeometry(1.32,10,8),new T.MeshBasicMaterial({color:0x3a2a18,wireframe:true}));net.scale.y=1.3;sack.add(net);
+  const tie=mesh(new T.CylinderGeometry(.12,.35,.6,8),smooth(0x7a5a3a),0,1.8,0);sack.add(tie);
+  const appleG=new T.SphereGeometry(.38,10,8),appleM=smooth(0xc8282b,{roughness:.45});
+  for(let k=0;k<5;k++)sack.add(mesh(appleG,appleM,Math.cos(k*1.3)*.75,.95+(k%2)*.2,Math.sin(k*1.3)*.75));
+  const apples=new T.Group();for(let k=0;k<18;k++){const ang=rnd()*6.28,rr=3+rnd()*7;apples.add(mesh(appleG,appleM,px+Math.cos(ang)*rr,py+.38,pz+Math.sin(ang)*rr))}scene.add(apples);
+  const mines=new T.Group();
+  const ring=new T.Mesh(new T.RingGeometry(11.1,12,72).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff3a2a,transparent:true,opacity:.6,depthWrite:false}));ring.position.set(px,py+.6,pz);mines.add(ring);
+  for(let k=0;k<22;k++){const a=k/22*6.283+.1,rr=7.5+(k%3)*2.1,x=px+Math.cos(a)*rr,z=pz+Math.sin(a)*rr;
+    const md=mesh(new T.SphereGeometry(.85,10,6),dirtM,x,py+.05,z,false);md.scale.y=.3;mines.add(md);
+    mines.add(mesh(new T.CylinderGeometry(.42,.5,.25,12),smooth(0x3a3d40,{metalness:.7}),x,py+.32,z,false));
+    mines.add(mesh(new T.SphereGeometry(.09,6,4),new T.MeshBasicMaterial({color:0xff2020}),x,py+.47,z,false))}
+  scene.add(mines);
+  const crater=new T.Group();
+  crater.add(mesh(new T.CircleGeometry(12,48).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x1d1b17,roughness:1}),px,py+.12,pz,false));
+  crater.add(mesh(new T.RingGeometry(12,16,48).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x3b3326,roughness:1,transparent:true,opacity:.8}),px,py+.1,pz,false));
+  for(let k=0;k<30;k++){const ang=rnd()*6.28,rr=2+rnd()*15,m=mesh(k%4?crateG:barrelG,std(k%3?0x2b2620:0x4a3a26),px+Math.cos(ang)*rr,py+.3,pz+Math.sin(ang)*rr);m.scale.setScalar(.2+rnd()*.45);m.rotation.set(rnd()*3,rnd()*3,rnd()*3);crater.add(m)}
+  for(let k=0;k<6;k++){const e=mesh(new T.IcosahedronGeometry(.4,0),new T.MeshBasicMaterial({color:0xff6a20}),px+rnd()*8-4,py+.3,pz+rnd()*8-4,false);e.userData.ember=1;crater.add(e)}
+  scene.add(crater);
+
+  /* ---------- fires & smoke ---------- */
+  function fire(p){const g=new T.Group();for(let k=0;k<7;k++){const a=k/7*6.283;g.add(mesh(new T.DodecahedronGeometry(.3,0),std(0x666660),Math.cos(a)*.9,.15,Math.sin(a)*.9))}
+    for(let k=0;k<3;k++){const l=mesh(new T.CylinderGeometry(.1,.1,1.4,6),std(0x3a2a1a),0,.25,0);l.rotation.set(Math.PI/2,k*1.05,0);g.add(l)}
+    const fl=new T.Group();[[.6,1.8,0xff8a2a],[.38,1.4,0xffd24a]].forEach(([r,h,c])=>{const m=new T.Mesh(new T.ConeGeometry(r,h,8),new T.MeshBasicMaterial({color:c}));m.position.y=h/2+.2;fl.add(m)});g.add(fl);
+    const li=new T.PointLight(0xff8a3a,0,40,1.6);li.position.y=2.5;g.add(li);g.userData={fl,li,on:0};return at(g,p)}
+  const F={fire1:fire([380,110]),fire2:fire([220,190]),fire3:fire([90,320]),campfire:fire([175,505])};
+  const smokeG=new T.IcosahedronGeometry(1,1);
+  function smoke(p,n,big){const g=new T.Group();for(let k=0;k<n;k++){const m=new T.Mesh(smokeG,new T.MeshLambertMaterial({color:big?0x4a4846:0xc9cfcc,transparent:true,depthWrite:false}));m.userData.ph=k/n;g.add(m)}g.userData={big};return at(g,p)}
+  const SM={smoke1:smoke([380,110],14),smoke2:smoke([220,190],14),smokeC:smoke([700,420],20,1)};
+
+  /* ---------- routes ---------- */
+  const RT={};let foxCurve=null;
+  for(const [k,r] of Object.entries(ROUTES)){
+    const base=new T.CatmullRomCurve3(r.p.map(p=>{const [x,z]=W(p);return V(x,0,z)}));
+    const pts=base.getPoints(160).map(p=>V(p.x,GY(p.x,p.z)+.7,p.z));
+    const curve=new T.CatmullRomCurve3(pts),geo=new T.TubeGeometry(curve,240,r.r,6,false);
+    if(k==="foxRoute")foxCurve=curve;
+    const m=new T.Mesh(geo,new T.MeshBasicMaterial({color:r.c,transparent:true,opacity:.9}));
+    const end=pts[pts.length-1],prev=pts[pts.length-4];
+    const head=new T.Mesh(new T.ConeGeometry(r.r*3,r.r*7,10),new T.MeshBasicMaterial({color:r.c}));head.position.copy(end);
+    head.quaternion.setFromUnitVectors(UP,end.clone().sub(prev).normalize());
+    const g=new T.Group();g.add(m,head);g.userData={mesh:m,head,prog:0,total:geo.index.count};scene.add(g);RT[k]=g;}
+
+  /* ---------- flying arrows ---------- */
+  const [cvx,cvz]=W([470,560]),from=V(cvx,GY(cvx,cvz)+3.2,cvz),to=V(px,py+9.4,pz);
+  const arrows=new T.Group();const AR=[];
+  function arrowMesh(){const g=new T.Group();const sh=mesh(new T.CylinderGeometry(.06,.06,2.4,5),std(0x8a6a3a),0,0,0,false);g.add(sh);
+    const tp=mesh(new T.ConeGeometry(.14,.4,6),smooth(0xc9ced6,{metalness:.8}),0,1.35,0,false);g.add(tp);
+    for(let k=0;k<3;k++){const f=mesh(new T.BoxGeometry(.02,.45,.22),std(0xeeeeee),0,-1.05,0,false);f.rotation.y=k*2.09;f.position.x=Math.sin(k*2.09)*.08;f.position.z=Math.cos(k*2.09)*.08;g.add(f)}return g}
+  for(let k=0;k<3;k++){const ctl=from.clone().lerp(to,.5);ctl.y+=9+k*1.4;ctl.x+=(k-1)*1.2;
+    const c=new T.QuadraticBezierCurve3(from,ctl,to.clone().add(V((k-1)*.5,(k-1)*.35,(1-k)*.3)));
+    const tr=new T.Mesh(new T.TubeGeometry(c,80,.05,4,false),new T.MeshBasicMaterial({color:0xffe2a8,transparent:true,opacity:.45}));
+    const am=arrowMesh();arrows.add(tr,am);AR.push({c,tr,am,total:tr.geometry.index.count})}
+  arrows.userData={prog:0};scene.add(arrows);
+
+  /* ---------- blast & debris ---------- */
+  const blastM=new T.Mesh(new T.IcosahedronGeometry(1,2),new T.MeshBasicMaterial({color:0xffb347,transparent:true,depthWrite:false}));blastM.position.set(px,py+2,pz);blastM.visible=false;scene.add(blastM);
+  const blastL=new T.PointLight(0xffa040,0,160,1.2);blastL.position.set(px,py+8,pz);scene.add(blastL);
+  const debris=new T.Group();scene.add(debris);const DB=[];
+  for(let k=0;k<60;k++){const m=k%3===0?mesh(appleG,appleM,0,0,0,false):mesh(crateG,crateM[k%4],0,0,0,false);if(k%3)m.scale.setScalar(.15+rnd()*.3);DB.push({m,v:V(0,0,0),w:V(0,0,0)});debris.add(m)}
+  debris.visible=false;let blastT=9;
+  function blast(){blastT=0;debris.visible=true;DB.forEach(d=>{d.m.position.set(px+rnd()*4-2,py+3+rnd()*4,pz+rnd()*4-2);const a=rnd()*6.283,s=8+rnd()*22;d.v.set(Math.cos(a)*s,14+rnd()*22,Math.sin(a)*s);d.w.set(rnd()*8,rnd()*8,rnd()*8)})}
+
+  /* ---------- hovercraft ---------- */
+  const hov=new T.Group();const hull=smooth(0x3a3f47,{metalness:.7,roughness:.35});
+  const hb=mesh(new T.SphereGeometry(1,24,14),hull);hb.scale.set(9,1.9,4.2);hov.add(hb);
+  const ck=mesh(new T.SphereGeometry(1,16,10),smooth(0x1a2a44,{metalness:.9,roughness:.1}));ck.scale.set(2.6,1.1,2);ck.position.set(5.5,1,0);hov.add(ck);
+  [-1,1].forEach(s=>{const w=mesh(new T.BoxGeometry(6,.35,5),hull,-1,0,s*5.6);w.rotation.x=s*.12;hov.add(w);
+    const eg=mesh(new T.CylinderGeometry(1.1,1.1,1.3,16),hull,-1,-.3,s*7.4);hov.add(eg);
+    const gl=new T.Mesh(new T.CircleGeometry(.9,16).rotateX(Math.PI/2),new T.MeshBasicMaterial({color:0x7fd8ff}));gl.position.set(-1,-1,s*7.4);hov.add(gl)});
+  const fin=mesh(new T.BoxGeometry(3,2.6,.3),hull,-7.5,1.8,0);fin.rotation.z=-.4;hov.add(fin);
+  const cable=mesh(new T.CylinderGeometry(.08,.08,1,6),smooth(0x888888,{metalness:.8}),0,0,0,false);hov.add(cable);
+  const claw=new T.Group();for(let k=0;k<3;k++){const c=mesh(new T.BoxGeometry(.25,2.2,.25),smooth(0x9aa3ad,{metalness:.8}),Math.cos(k*2.09)*.6,-1,Math.sin(k*2.09)*.6,false);c.rotation.set(Math.sin(k*2.09)*.4,0,-Math.cos(k*2.09)*.4);claw.add(c)}hov.add(claw);
+  const beam=new T.Mesh(new T.ConeGeometry(5,22,24,1,true),new T.MeshBasicMaterial({color:0xbfe8ff,transparent:true,opacity:.12,depthWrite:false,side:T.DoubleSide}));beam.position.y=-11.5;hov.add(beam);
+  hov.position.set(px-6,py+24,pz-2);hov.rotation.y=.5;scene.add(hov);
+
+  /* ---------- Capitol cameras ---------- */
+  const camsG=new T.Group();const LEDS=[];
+  [[470,535],[668,468],[620,438],[190,500],[395,125],[300,420],[760,520],[555,300],[735,370]].forEach(p=>{const [x,z]=W(p),y=GY(x,z),g=new T.Group();
+    g.add(mesh(new T.CylinderGeometry(.12,.15,6,6),std(0x3a2c1e),0,3,0));
+    const body=new T.Group();body.position.y=6.2;
+    body.add(mesh(new T.BoxGeometry(.9,.65,1.2),smooth(0x1c1d20,{metalness:.6})));
+    const lens=mesh(new T.CylinderGeometry(.25,.3,.5,12),smooth(0x0a0a0a,{metalness:.9,roughness:.1}),0,0,.8);lens.rotation.x=Math.PI/2;body.add(lens);
+    const led=new T.Mesh(new T.SphereGeometry(.12,8,6),new T.MeshBasicMaterial({color:0xff2020}));led.position.set(.3,.4,.4);body.add(led);LEDS.push(led);
+    g.add(body);g.position.set(x,y,z);
+    camsG.add(g)});
+  camsG.children.forEach(g=>{const b=g.children[1];const wp=g.position.clone().add(V(0,6.2,0));const d=V(px,py+1,pz).sub(wp);b.rotation.set(0,Math.atan2(d.x,d.z),0);b.rotateX(-Math.atan2(d.y,Math.hypot(d.x,d.z)))});
+  scene.add(camsG);
+
+  /* ---------- tributes ---------- */
+  const eyeM=new T.MeshBasicMaterial({color:0x17110c}),metal=smooth(0xc9ced6,{metalness:.85,roughness:.25}),wood=smooth(0x6b4a2a),fletch=smooth(0xeeeeee);
+  function seg(parent,r1,r2,len,mat,x,y,z){const j=new T.Group();j.position.set(x,y,z);parent.add(j);j.add(mesh(new T.CylinderGeometry(r1,r2,len,10),mat,0,-len/2,0));j.add(mesh(new T.SphereGeometry(r1*1.03,10,8),mat));return j}
+  function arrowM(len){const g=new T.Group();g.add(mesh(new T.CylinderGeometry(.025,.025,len,5),wood,0,0,0,false),mesh(new T.ConeGeometry(.06,.18,6),metal,0,len/2+.09,0,false));
+    for(let k=0;k<3;k++){const f=mesh(new T.BoxGeometry(.01,.22,.1),fletch,Math.sin(k*2.09)*.04,-len/2+.12,Math.cos(k*2.09)*.04,false);f.rotation.y=k*2.09;g.add(f)}return g}
+  function person(o){
+    const g=new T.Group(),body=new T.Group();g.add(body);
+    const jacket=smooth(0x1c1e23,{roughness:.8}),pants=smooth(0x8a7a56,{roughness:.95}),skin=smooth(o.skin,{roughness:.6}),hair=smooth(o.hair,{roughness:.95}),boot=smooth(0x2b2118,{roughness:.55}),strap=smooth(0x3a2614);
+    /* legs */
+    const pel=mesh(new T.SphereGeometry(.42,14,10),pants,0,1.84,0);pel.scale.set(1,.5,.72);body.add(pel);
+    const thighs=[],shins=[];
+    for(const d of[-1,1]){const th=seg(body,.19,.15,.85,pants,.2*d,1.8,0),sh=seg(th,.15,.11,.78,pants,0,-.85,0);
+      sh.add(mesh(new T.CylinderGeometry(.14,.15,.32,10),boot,0,-.66,0),mesh(new T.BoxGeometry(.26,.2,.46),boot,0,-.84,.09),mesh(new T.BoxGeometry(.28,.06,.5),smooth(0x111111),0,-.95,.09));
+      thighs.push(th);shins.push(sh)}
+    /* torso with shoulders, chest, waist */
+    const prof=[[0,0],[.4,0],[.43,.2],[.39,.55],[.38,.8],[.47,1.12],[.53,1.36],[.43,1.5],[.2,1.58],[0,1.58]].map(([r,y])=>new T.Vector2(r,y));
+    const torso=mesh(new T.LatheGeometry(prof,18),jacket,0,1.8,0);torso.scale.z=.68;body.add(torso);
+    const col=mesh(new T.TorusGeometry(.22,.07,6,16),jacket,0,3.32,0);col.rotation.x=Math.PI/2;body.add(col);
+    const belt=mesh(new T.CylinderGeometry(.415,.415,.13,18),strap,0,1.9,0);belt.scale.z=.7;body.add(belt);
+    body.add(mesh(new T.BoxGeometry(.15,.11,.04),smooth(0xb0a070,{metalness:.7}),0,1.9,.3,false));
+    for(const d of[-1,1])body.add(mesh(new T.BoxGeometry(.2,.2,.06),jacket,.2*d,2.3,.27,false));
+    body.add(mesh(new T.BoxGeometry(.025,1.1,.02),smooth(0x77797e,{metalness:.7}),0,2.6,.3,false));
+    /* head and face */
+    body.add(mesh(new T.CylinderGeometry(.12,.14,.3,10),skin,0,3.44,0));
+    const head=new T.Group();head.position.set(0,3.82,0);body.add(head);
+    const hd=mesh(new T.SphereGeometry(.35,22,16),skin);hd.scale.set(.9,1.08,.98);head.add(hd);
+    for(const d of[-1,1]){head.add(mesh(new T.SphereGeometry(.042,8,6),eyeM,.115*d,.04,.31,false));
+      const br=mesh(new T.BoxGeometry(.13,.028,.03),hair,.115*d,.12,.315,false);br.rotation.z=-.12*d;head.add(br);
+      if(o.style==="short"){const ear=mesh(new T.SphereGeometry(.07,8,6),skin,.31*d,0,0,false);ear.scale.z=.6;head.add(ear)}}
+    const nose=mesh(new T.ConeGeometry(.045,.13,6),skin,0,-.03,.35,false);nose.rotation.x=Math.PI/2;head.add(nose);
+    head.add(mesh(new T.BoxGeometry(.11,.02,.02),smooth(0x8a4a3a),0,-.15,.31,false));
+    const cap=mesh(new T.SphereGeometry(.37,18,12,0,Math.PI*2,0,Math.PI*.5),hair,0,.06,-.02);cap.rotation.x=-.3;cap.scale.set(.95,1.05,1.02);head.add(cap);
+    if(o.style!=="short"){const bk=mesh(new T.SphereGeometry(.35,16,12),hair,0,-.02,-.07);bk.scale.set(.93,1.04,.92);head.add(bk)}
+    if(o.style==="braid"){const bc=new T.CatmullRomCurve3([V(.12,3.7,-.28),V(.24,3.47,-.05),V(.3,3.1,.36),V(.3,2.75,.32),V(.28,2.4,.3)]);
+      for(let k=0;k<11;k++){const b=mesh(new T.SphereGeometry(.11-.004*k,8,6),hair);b.position.copy(bc.getPointAt(k/10));b.scale.set(1,1.2,1);body.add(b)}
+      body.add(mesh(new T.SphereGeometry(.05,6,4),smooth(0x7a5a3a),.28,2.33,.3,false))}
+    if(o.style==="curly")[[-.27,.12,0],[.27,.12,0],[0,.3,-.05],[-.18,.25,-.2],[.18,.25,-.2],[0,.12,-.3],[-.25,-.08,-.18],[.25,-.08,-.18]].forEach(([x,y,z])=>head.add(mesh(new T.SphereGeometry(.17,8,6),hair,x,y,z,false)));
+    if(o.style==="pony"){head.add(mesh(new T.SphereGeometry(.13,8,6),hair,0,.12,-.38,false));const pn=mesh(new T.ConeGeometry(.14,.7,8),hair,0,-.25,-.45,false);pn.rotation.x=Math.PI+.25;head.add(pn)}
+    if(o.style==="long"){const ln=mesh(new T.SphereGeometry(1,12,10),hair,0,-.3,-.24,false);ln.scale.set(.33,.5,.14);head.add(ln)}
+    /* arms */
+    const shoulders=[],elbows=[],hands=[];
+    for(const d of[-1,1]){const s1=seg(body,.135,.115,.66,jacket,.55*d,3.18,0),e1=seg(s1,.115,.095,.6,jacket,0,-.66,0);
+      e1.add(mesh(new T.CylinderGeometry(.1,.1,.06,10),smooth(0x111111),0,-.58,0,false));
+      const hn=new T.Group();hn.position.y=-.68;e1.add(hn);const pm=mesh(new T.SphereGeometry(.1,10,8),skin);pm.scale.set(.8,1.1,1);hn.add(pm);
+      shoulders.push(s1);elbows.push(e1);hands.push(hn)}
+    /* backpack, quiver */
+    if(o.pack){const pk=new T.Group();pk.position.set(0,2.62,-.42);body.add(pk);const pm2=smooth(o.pack,{roughness:.7});
+      pk.add(mesh(new T.BoxGeometry(.62,.72,.3),pm2),mesh(new T.BoxGeometry(.5,.3,.1),pm2,0,-.18,-.19));
+      const roll=mesh(new T.CylinderGeometry(.14,.14,.62,10),smooth(0x5a4a30),0,.44,-.02);roll.rotation.z=Math.PI/2;pk.add(roll);
+      for(const d of[-1,1]){const st=mesh(new T.TorusGeometry(.36,.035,4,14,Math.PI*1.05),strap,.2*d,.42,.38,false);st.rotation.y=Math.PI/2;pk.add(st)}}
+    if(o.quiver){const qv=new T.Group();qv.position.set(-.1,2.95,-.74);qv.rotation.z=.4;body.add(qv);
+      qv.add(mesh(new T.CylinderGeometry(.16,.13,1.25,12),smooth(0x5a3a1e)),mesh(new T.TorusGeometry(.16,.025,4,14).rotateX(Math.PI/2),strap,0,.6,0,false));
+      for(let k=0;k<5;k++){const a=arrowM(.6);a.rotation.x=Math.PI;a.position.set(Math.cos(k*1.3)*.07,.75,Math.sin(k*1.3)*.07);qv.add(a)}}
+    /* weapons */
+    let bow=null,held=null,nock=null,tilt=0;
+    if(o.weapon==="bow"){bow=new T.Group();hands[0].add(bow);
+      const bg=new T.TorusGeometry(1.15,.045,6,28,1.5);bg.rotateZ(-Math.PI/2-.75);bg.translate(0,1.15,0);bg.rotateY(Math.PI/2);bow.add(mesh(bg,wood,0,0,0,false));
+      const sy=1.15-1.15*Math.cos(.75),sl=2*1.15*Math.sin(.75),sg2=new T.CylinderGeometry(.01,.01,sl,3);sg2.rotateX(Math.PI/2);bow.add(mesh(sg2,fletch,0,sy,0,false));
+      const grip=new T.CylinderGeometry(.065,.065,.24,8);grip.rotateX(Math.PI/2);bow.add(mesh(grip,strap,0,0,0,false));
+      nock=arrowM(1.3);nock.rotation.x=Math.PI;nock.position.set(.04,.25,0);bow.add(nock)}
+    else if(o.weapon==="sword"){held=new T.Group();held.add(mesh(new T.BoxGeometry(.09,1.5,.025),metal,0,.92,0,false),mesh(new T.ConeGeometry(.065,.2,4),metal,0,1.77,0,false),mesh(new T.BoxGeometry(.42,.07,.1),smooth(0x7a5a2a,{metalness:.5}),0,.13,0,false),mesh(new T.CylinderGeometry(.04,.04,.25,6),strap,0,0,0,false));tilt=.9}
+    else if(o.weapon==="spear"){held=new T.Group();held.add(mesh(new T.CylinderGeometry(.045,.05,3.6,6),wood,0,.9,0,false),mesh(new T.ConeGeometry(.1,.45,4),metal,0,2.92,0,false),mesh(new T.CylinderGeometry(.07,.07,.12,8),strap,0,2.66,0,false));tilt=.12}
+    else if(o.weapon==="knives"){held=new T.Group();held.add(mesh(new T.BoxGeometry(.05,.45,.02),metal,0,.32,0,false),mesh(new T.CylinderGeometry(.035,.035,.18,6),strap,0,0,0,false));tilt=1.9;
+      for(let k=0;k<4;k++){const kn=mesh(new T.BoxGeometry(.05,.36,.02),metal,-.3+k*.2,1.7,.3,false);kn.rotation.z=(k-1.5)*.1;body.add(kn)}}
+    else if(o.weapon==="sling"){held=new T.Group();held.add(mesh(new T.CylinderGeometry(.035,.035,.35,5),wood,0,.05,0,false));
+      [-1,1].forEach(d=>{const f=mesh(new T.CylinderGeometry(.028,.028,.28,5),wood,d*.08,.32,0,false);f.rotation.z=-d*.45;held.add(f)});
+      const band=mesh(new T.CylinderGeometry(.01,.01,.3,3),smooth(0x8a5a3a),0,.44,0,false);band.rotation.z=Math.PI/2;held.add(band);tilt=.25}
+    else if(o.weapon==="tool"){held=new T.Group();held.add(mesh(new T.BoxGeometry(.22,.3,.12),smooth(0x555a60,{metalness:.6}),0,.1,0,false),mesh(new T.TorusGeometry(.12,.025,4,12),smooth(0xb06a2a,{metalness:.7}),0,.3,0,false))}
+    if(held)hands[1].add(held);
+    g.scale.setScalar(o.s||1);
+    return {g,body,torso,head,thighs,shins,shoulders,elbows,bow,held,nock,tilt,kind:o.weapon,seed:rnd()*6}}
+
+  function pose(p,amp,ph,tt,mode){
+    const sw=Math.sin(ph),cw=Math.cos(ph);
+    p.thighs[0].rotation.x=sw*amp;p.thighs[1].rotation.x=-sw*amp;
+    p.shins[0].rotation.x=Math.max(0,cw)*amp*1.3;p.shins[1].rotation.x=Math.max(0,-cw)*amp*1.3;
+    p.body.position.y=amp>.05?Math.abs(sw)*.1:0;p.body.rotation.x=amp*.18;
+    const br=1+Math.sin(tt*1.7+p.seed)*.018;p.torso.scale.set(br,1,.68*br);
+    let a=[-sw*amp*.9,sw*amp*.9],e=[-.25-amp*.5,-.25-amp*.5],z=[-.1,.1];
+    if(p.kind==="bow"){if(mode==="shoot"){a=[-1.62,-1.5];e=[-.05,2.45];z=[.16,-.42]}else{a[0]=-.3+a[0]*.3;e[0]=-.35}}
+    if(p.kind==="spear"&&!mode){a[1]=-.45;e[1]=-.8}
+    if(p.kind==="sword"&&!mode){a[1]=-.5+a[1]*.4;e[1]=-.7}
+    if(mode==="rage"){const j=Math.sin(tt*20)*.08;a=[-2.7+j,-2.8-j];e=[-.3,-.2];z=[-.3,.3];p.body.rotation.x=-.12}
+    for(let k=0;k<2;k++){p.shoulders[k].rotation.set(a[k],0,z[k]);p.elbows[k].rotation.x=e[k]}
+    if(p.bow)p.bow.rotation.x=-Math.PI/2-(a[0]+e[0]);
+    if(p.nock)p.nock.visible=mode==="shoot";
+    if(p.held)p.held.rotation.x=-(a[1]+e[1])+p.tilt;
+    p.head.rotation.y=amp>.05||mode?0:Math.sin(tt*.45+p.seed)*.35;
+    p.head.rotation.x=mode==="rage"?-.35:mode==="shoot"?-.12:0;
+  }
+
+  const TK={};
+  function mkTok(id,name,color,s,figs){const g=new T.Group();scene.add(g);
+    const list=figs.map(f=>{const p=person(f);const ring=new T.Mesh(new T.RingGeometry(1.1,1.4,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color,transparent:true,opacity:.8,depthWrite:false}));ring.position.y=.08;p.g.add(ring);g.add(p.g);return {p,off:f.off||[0,0]}});
+    const el=document.createElement("div");el.className="tl";el.textContent=name;el.style.borderBottom=`3px solid #${color.toString(16).padStart(6,"0")}`;$("labels").append(el);
+    TK[id]={g,el,list,cur:null,tgt:null,sc:0,ts:0,h:4.6*s+.8,hd:0,head:0,spd:0,ph:0}}
+  mkTok("K","Katniss",0xe8622c,1.05,[{skin:0xc8a07c,hair:0x2a1a10,style:"braid",weapon:"bow",pack:0xd9772b,quiver:1,s:1.05}]);
+  mkTok("R","Rue",0x4caf6a,.8,[{skin:0x5e3d2a,hair:0x1a120c,style:"curly",weapon:"sling",s:.8}]);
+  mkTok("C","Cato + Careers",0xc0333b,1.2,[{skin:0xe2b896,hair:0xd8b860,style:"short",weapon:"sword",s:1.2},{skin:0xdcae8a,hair:0x2a1a10,style:"pony",weapon:"knives",s:.95,off:[-2.8,-1.9]},{skin:0xd9a882,hair:0x5a3a20,style:"short",weapon:"spear",s:1.1,off:[2.8,-1.7]}]);
+  mkTok("D","Boy from D3",0x7c7fd6,.85,[{skin:0xe0b48f,hair:0x4a3020,style:"short",weapon:"tool",s:.85}]);
+  mkTok("F","Foxface",0xf0a35e,.9,[{skin:0xedc3a0,hair:0xb5502a,style:"long",pack:0x3f5a3a,s:.9}]);
+  const PL=[];
+  /* ---------- camera control ---------- */
+  const sph={th:0,ph:.8,r:120},goal={th:0,ph:.8,r:120},tgt=V(0,0,0),gt=V(0,0,0);
+  function camTo(){const c=S[i].cam;
+    if(mapMode){Object.assign(goal,{th:0,ph:.02,r:168});gt.set(0,0,0)}
+    else{Object.assign(goal,{th:c.th,ph:c.ph,r:c.r});const [x,z]=W(c.t);gt.set(x,GY(x,z),z)}}
+  const ptrs=new Map();let pinch=0;const cv=R.domElement;
+  cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY])});
+  cv.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;const [ox,oy]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+    if(ptrs.size===1){goal.th-=(e.clientX-ox)*.006;goal.ph=Math.min(1.4,Math.max(.02,goal.ph-(e.clientY-oy)*.005))}
+    else if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)goal.r=Math.min(230,Math.max(12,goal.r*pinch/d));pinch=d}});
+  const up=e=>{ptrs.delete(e.pointerId);pinch=0};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+  cv.addEventListener("wheel",e=>{e.preventDefault();goal.r=Math.min(230,Math.max(12,goal.r*(1+e.deltaY*.001)))},{passive:false});
+
+  /* ---------- step state ---------- */
+  const L={sky:new T.Color(0xa9c9d8),sun:new T.Color(0xffe0b0),si:1.1,hi:.55,d:V(-1,.7,.5)};
+  const vis={};
+  function step(moved){
+    const s=S[i],on=s.on,hideK=v==="c";
+    for(const k in RT){const b=!!on[k]&&!(hideK&&ROUTES[k].who==="k");if(b&&!vis[k])RT[k].userData.prog=0;vis[k]=b}
+    const ab=!!on.arrows&&!hideK;if(ab&&!vis.arrows)arrows.userData.prog=0;vis.arrows=ab;
+    ["fire1","fire2","campfire"].forEach(k=>vis[k]=!!on[k]);
+    vis.smoke1=!!on.smoke1;vis.smoke2=!!on.smoke2;vis.smokeC=!!on.crater;
+    vis.pyr=!on.crater;vis.crater=!!on.crater;vis.apples=!!on.apples;vis.hov=i===7;
+    vis.mines=!on.crater&&!(v==="k"&&i<4);
+    const tk={K:hideK?null:s.K,R:hideK?null:s.R,F:hideK?null:s.F,C:s.C,D:s.D};
+    for(const id in TK){const t=TK[id],p=tk[id];if(p){const [x,z]=W(p);t.tgt=[x,z];t.ts=1;if(!t.cur)t.cur=[x,z]}else t.ts=0}
+    PL.forEach(o=>o.hidden=hideK&&o.p.who==="k");
+    if(moved){camTo();if(s.boom)blast();else debris.visible=false}
+  }
+  const ro=new ResizeObserver(()=>{const w=fig.clientWidth,h=fig.clientHeight;R.setSize(w,h,false);cam.aspect=w/Math.max(1,h);cam.updateProjectionMatrix()});ro.observe(fig);
+  R.setSize(fig.clientWidth,fig.clientHeight,false);cam.aspect=fig.clientWidth/Math.max(1,fig.clientHeight);cam.updateProjectionMatrix();
+
+  const clock=new T.Clock(),tv=V(0,0,0),tmpA=V(0,0,0),tmpB=V(0,0,0);
+  const ang=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  function frame(){
+    const dt=Math.min(clock.getDelta(),.05),tt=clock.elapsedTime,k=1-Math.exp(-dt*3);
+    let dth=ang(goal.th-sph.th);sph.th+=dth*k;sph.ph+=(goal.ph-sph.ph)*k;sph.r+=(goal.r-sph.r)*k;tgt.lerp(gt,k);
+    cam.position.set(tgt.x+sph.r*Math.sin(sph.ph)*Math.sin(sph.th),tgt.y+sph.r*Math.cos(sph.ph),tgt.z+sph.r*Math.sin(sph.ph)*Math.cos(sph.th));
+    if(blastT<1.2){const a=(1.2-blastT)*.9;cam.position.x+=(Math.random()-.5)*a;cam.position.y+=(Math.random()-.5)*a}
+    cam.lookAt(tgt);
+    /* light */
+    const P=TIMES[S[i].time];L.sky.lerp(P.cs||(P.cs=new T.Color(P.sky)),k*.8);L.sun.lerp(P.cu||(P.cu=new T.Color(P.sun)),k*.8);
+    L.si+=(P.si-L.si)*k;L.hi+=(P.hi-L.hi)*k;L.d.lerp(P.cd||(P.cd=V(...P.d).normalize()),k*.8);
+    scene.background.copy(L.sky);scene.fog.color.copy(L.sky);sun.color.copy(L.sun);sun.intensity=L.si;hemi.intensity=L.hi;sun.position.copy(L.d).multiplyScalar(160);
+    const night=Math.max(0,Math.min(1,(.6-L.si)/.4));starM.opacity=night;cloudM.opacity=.85*(1-night*.8);
+    for(let n=0;n<wpos.count;n++){const wx=wpos.getX(n),wz=wpos.getZ(n);wpos.setY(n,.08*Math.sin(wx*.45+tt*1.5)+.06*Math.cos(wz*.5-tt*1.1))}wpos.needsUpdate=true;wg.computeVertexNormals();
+    clouds.children.forEach((c,n)=>{c.position.x+=dt*(1+n%3*.4);if(c.position.x>170)c.position.x=-170});
+    /* fires */
+    for(const id in F){const f=F[id].userData,want=vis[id]?1:0;f.on+=(want-f.on)*k;f.fl.visible=f.on>.05;
+      f.fl.scale.set(1,f.on*(1+.25*Math.sin(tt*13+id.length)),1);f.fl.rotation.y=tt*2;f.li.intensity=f.on*(2.2+.6*Math.sin(tt*17))}
+    for(const id in SM){const g=SM[id];g.visible=!!vis[id];if(!g.visible)continue;const big=g.userData.big;
+      g.children.forEach(m=>{const u=(tt*(big?.16:.22)+m.userData.ph)%1;m.position.set(Math.sin(u*5+m.userData.ph*9)*1.5+u*5,1.5+u*(big?30:22),Math.cos(u*4)*1.2);m.scale.setScalar((big?1.8:1)*(.8+u*3.2));m.material.opacity=(big?.75:.55)*(1-u)*Math.min(1,u*6)})}
+    pyr.visible=!!vis.pyr;crater.visible=!!vis.crater;apples.visible=!!vis.apples;mines.visible=!!vis.mines;
+    ring.material.opacity=.35+.25*Math.sin(tt*4);
+    crater.children.forEach(c=>{if(c.userData.ember)c.material.color.setHSL(.06,1,.45+.15*Math.sin(tt*6+c.position.x))});
+    /* routes & arrows */
+    for(const id in RT){const g=RT[id],u=g.userData;g.visible=!!vis[id];if(!g.visible)continue;
+      u.prog=Math.min(1,u.prog+dt*.55);u.mesh.geometry.setDrawRange(0,Math.floor(u.total*u.prog/6)*6);u.head.visible=u.prog>=1}
+    arrows.visible=!!vis.arrows;if(arrows.visible){const u=arrows.userData;u.prog=Math.min(3,u.prog+dt*.9);
+      AR.forEach((a,n)=>{const p=Math.min(1,Math.max(0,u.prog-n));a.am.visible=a.tr.visible=p>0;a.tr.geometry.setDrawRange(0,Math.floor(a.total*p/6)*6);
+        if(p>0){const pp=Math.max(.001,Math.min(.999,p));a.c.getPoint(pp,tmpA);a.c.getTangent(pp,tmpB);a.am.position.copy(tmpA);a.am.quaternion.setFromUnitVectors(UP,tmpB.normalize())}})}
+    /* blast & debris */
+    blastT+=dt;const b=Math.min(1,blastT/1.4);blastM.visible=b<1;blastM.scale.setScalar(2+b*24);blastM.material.opacity=1-b;blastM.material.color.setHSL(.08-b*.06,1,.65-b*.3);blastL.intensity=b<1?9*(1-b):0;
+    if(debris.visible){DB.forEach(d=>{if(d.m.position.y>py+.3||d.v.y>0){d.v.y-=30*dt;d.m.position.addScaledVector(d.v,dt);d.m.rotation.x+=d.w.x*dt;d.m.rotation.y+=d.w.y*dt;
+      const gy=GY(d.m.position.x,d.m.position.z)+.25;if(d.m.position.y<gy){d.m.position.y=gy;d.v.set(0,0,0);d.w.set(0,0,0)}}});if(blastT>6)debris.visible=false}
+    /* hovercraft */
+    hov.visible=!!vis.hov;if(hov.visible){hov.position.y=py+24+Math.sin(tt*1.3)*.6;hov.rotation.z=Math.sin(tt*.9)*.03;const len=10+Math.sin(tt*.6)*7;cable.scale.y=len;cable.position.y=-1.5-len/2;claw.position.y=-1.5-len;beam.material.opacity=.08+.05*Math.sin(tt*3)}
+    if(camsG.visible)LEDS.forEach((l,n)=>l.visible=Math.sin(tt*4+n)>-.2);
+    /* tributes */
+    const w=fig.clientWidth,h=fig.clientHeight,face=S[i].face||{};
+    for(const id in TK){const t=TK[id];
+      if(id==="F"&&i===4&&t.ts&&foxCurve){const u=(tt*.05)%1;foxCurve.getPointAt(u,tmpA);t.tgt=[tmpA.x,tmpA.z]}
+      let sp=0;if(t.tgt&&t.cur){const dx=(t.tgt[0]-t.cur[0])*k*.7,dz=(t.tgt[1]-t.cur[1])*k*.7;t.cur[0]+=dx;t.cur[1]+=dz;sp=Math.hypot(dx,dz)/Math.max(dt,.001);if(sp>.5)t.head=Math.atan2(dx,dz)}
+      t.spd+=(sp-t.spd)*.15;
+      if(face[id]&&t.spd<.6&&t.cur){const [fx,fz]=W(face[id]);t.head=Math.atan2(fx-t.cur[0],fz-t.cur[1])}
+      t.hd+=ang(t.head-t.hd)*k*1.5;t.sc+=(t.ts-t.sc)*k;
+      const show=t.sc>.02&&t.cur;t.g.visible=!!show;t.el.style.display="none";if(!show)continue;
+      const x=t.cur[0],z=t.cur[1],c=Math.cos(t.hd),sn=Math.sin(t.hd);t.g.position.set(x,0,z);t.g.rotation.y=t.hd;
+      const amp=Math.min(.75,t.spd*.06);t.ph+=dt*(3+Math.min(t.spd,12)*.5);
+      const mode=(id==="K"&&i===5)?"shoot":(id==="C"&&i===7)?"rage":"";
+      t.list.forEach(({p,off},n)=>{const wx=x+off[0]*c+off[1]*sn,wz=z-off[0]*sn+off[1]*c;p.g.position.set(off[0],GY(wx,wz),off[1]);p.g.scale.setScalar((p.g.userData.s||(p.g.userData.s=p.g.scale.x))*t.sc);pose(p,amp,t.ph+n*1.3,tt,n===0?mode:"")});
+      tv.set(x,GY(x,z)+t.h,z).project(cam);if(tv.z<1&&t.sc>.5){t.el.style.display="";t.el.style.transform=`translate(${(tv.x+1)/2*w}px,${(1-tv.y)/2*h}px) translate(-50%,-100%)`}}
+    PL.forEach(o=>{tv.copy(o.v).project(cam);const show=!o.hidden&&tv.z<1&&Math.abs(tv.x)<1.05&&Math.abs(tv.y)<1.05;o.el.style.display=show?"":"none";
+      if(show)o.el.style.transform=`translate(${(tv.x+1)/2*w}px,${(1-tv.y)/2*h}px) translate(-50%,-50%)`});
+    R.render(scene,cam);requestAnimationFrame(frame)}
+  G={step,camTo,blast};
+  step(true);const c0=S[i].cam;sph.th=c0.th+1.2;sph.ph=.5;sph.r=200;tgt.copy(gt);
+  $("load").remove();frame();
+}
+function boot(){if(window.THREE){try{init()}catch(e){$("load").textContent="The 3D arena could not start on this device. Try a newer browser."}}else $("load").textContent="The 3D arena needs an internet connection. Reload the page to try again."}
+boot();
+}
+</script>
+</body>
+</html>
